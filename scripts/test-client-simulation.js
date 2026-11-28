@@ -22,15 +22,16 @@ try {
 }
 
 // 3. Simulation Environment
-function runClientSimulation(webhookPayload, templateData, mockHubSpotResponses) {
+function runClientSimulation(webhookPayload, templateData, mockHubSpotResponses, overrides) {
   let dispatchedEvents = [];
   let responseStatus = null;
   let responseBody = null;
+  const opts = overrides || {};
 
   const apiMap = {
-    getRequestPath: () => templateData.webhookPath || '/hubspot-webhook',
-    getRequestMethod: () => 'POST',
-    getRequestBody: () => JSON.stringify(webhookPayload),
+    getRequestPath: () => opts.path || templateData.webhookPath || '/hubspot-webhook',
+    getRequestMethod: () => opts.method || 'POST',
+    getRequestBody: () => (opts.rawBody !== undefined ? opts.rawBody : JSON.stringify(webhookPayload)),
     setResponseStatus: (code) => { responseStatus = code; },
     setResponseBody: (body) => { responseBody = body; },
     setResponseHeader: () => {},
@@ -38,6 +39,7 @@ function runClientSimulation(webhookPayload, templateData, mockHubSpotResponses)
     claimRequest: () => {},
     JSON: JSON,
     Math: Math,
+    makeInteger: Math.floor,
     getTimestampMillis: () => 1795568400000,
     runContainer: (evtData, callback) => {
       dispatchedEvents.push(JSON.parse(JSON.stringify(evtData)));
@@ -287,9 +289,49 @@ setTimeout(() => {
     assert.strictEqual(evt2.custom_data, undefined);
     assert.strictEqual(evt2.attribution, undefined);
     console.log('\n✔ TEST 2: Deal Pipeline Event validated with clean payload!');
-    console.log('\n========================================');
-    console.log('ALL CLEAN PAYLOAD TESTS PASSED!');
-    console.log('========================================\n');
+
+    // TEST CASE 3: Trailing slash matching
+    const simTrailing = runClientSimulation(dealWebhook, { ...defaultSettings, webhookPath: '/hubspot-webhook' }, mockHubSpotResponses, { path: '/hubspot-webhook/' });
+
+    // TEST CASE 4: Missing leading slash in settings
+    const simNoSlash = runClientSimulation(dealWebhook, { ...defaultSettings, webhookPath: 'hubspot-webhook' }, mockHubSpotResponses, { path: '/hubspot-webhook' });
+
+    // TEST CASE 5: GET / HEAD Verification Ping
+    const simGet = runClientSimulation(null, defaultSettings, {}, { method: 'GET' });
+    assert.strictEqual(simGet.responseStatus, 200, 'GET request must return 200 OK for webhook verification');
+    console.log('✔ TEST 5: GET verification ping returns 200 OK!');
+
+    // TEST CASE 6: Empty POST Ping
+    const simEmpty = runClientSimulation('', defaultSettings, {}, { rawBody: '' });
+    assert.strictEqual(simEmpty.responseStatus, 200, 'Empty POST must return 200 OK for ping');
+    console.log('✔ TEST 6: Empty POST ping returns 200 OK!');
+
+    // TEST CASE 7: API Enrichment Failure Fallback
+    const simFailApi = runClientSimulation([
+      {
+        objectId: 999999,
+        propertyName: 'hs_lead_status',
+        propertyValue: 'IN_PROGRESS',
+        occurredAt: 1795568400000
+      }
+    ], defaultSettings, {});
+
+    setTimeout(() => {
+      assert.strictEqual(simTrailing.dispatchedEvents.length, 1, 'Trailing slash path should match and dispatch');
+      console.log('✔ TEST 3: Trailing slash path /hubspot-webhook/ correctly matched and accepted!');
+
+      assert.strictEqual(simNoSlash.dispatchedEvents.length, 1, 'Settings without leading slash should match and dispatch');
+      console.log('✔ TEST 4: Setting "hubspot-webhook" without leading slash matched successfully!');
+
+      assert.strictEqual(simFailApi.dispatchedEvents.length, 1, 'Event must still dispatch even when HubSpot API enrichment fails');
+      assert.strictEqual(simFailApi.dispatchedEvents[0].event_name, 'lead_status_in_progress');
+      assert.strictEqual(simFailApi.dispatchedEvents[0].event.object_id, '999999');
+      console.log('✔ TEST 7: Resilient fallback dispatches event even when HubSpot API fails/times out!');
+
+      console.log('\n========================================');
+      console.log('ALL TESTS PASSED WITH 100% SUCCESS!');
+      console.log('========================================\n');
+    }, 50);
   }, 50);
 
 }, 50);

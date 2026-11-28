@@ -269,12 +269,51 @@ const sendHttpRequest = require('sendHttpRequest');
 const claimRequest = require('claimRequest');
 const JSON = require('JSON');
 const getTimestampMillis = require('getTimestampMillis');
+const makeInteger = require('makeInteger');
 const Math = require('Math');
 
-const expectedPath = data.webhookPath || '/hubspot-webhook';
+const rawReqPath = getRequestPath() || '';
+const rawExpPath = data.webhookPath || '/hubspot-webhook';
+
+// Path normalization: guarantee leading slash and strip trailing slash for exact matching
+let normReqPath = (rawReqPath.indexOf('/') === 0) ? rawReqPath : ('/' + rawReqPath);
+if (normReqPath.length > 1 && normReqPath.charAt(normReqPath.length - 1) === '/') {
+  normReqPath = normReqPath.substring(0, normReqPath.length - 1);
+}
+
+let normExpPath = (rawExpPath.indexOf('/') === 0) ? rawExpPath : ('/' + rawExpPath);
+if (normExpPath.length > 1 && normExpPath.charAt(normExpPath.length - 1) === '/') {
+  normExpPath = normExpPath.substring(0, normExpPath.length - 1);
+}
+
+if (normReqPath !== normExpPath) {
+  return;
+}
+
+// Path matched! Claim request immediately so no other client or container default 400 executes.
+claimRequest();
+
+const method = getRequestMethod();
+
+// Support GET and HEAD for webhook verification pings / healthchecks
+if (method === 'GET' || method === 'HEAD') {
+  setResponseStatus(200);
+  setResponseHeader('Content-Type', 'application/json');
+  setResponseBody(JSON.stringify({ status: 'ok', service: 'hubspot-crm-client' }));
+  returnResponse();
+  return;
+}
+
+if (method !== 'POST') {
+  setResponseStatus(405);
+  setResponseHeader('Content-Type', 'application/json');
+  setResponseBody(JSON.stringify({ error: 'Method Not Allowed' }));
+  returnResponse();
+  return;
+}
+
 const token = data.hubspotToken;
 const fallbackCurrency = data.defaultCurrency || 'USD';
-const requestPath = getRequestPath();
 
 // Category Toggles
 const enableLifecycle = data.enableLifecycleEvents !== false;
@@ -308,30 +347,23 @@ const enableUtmParams = data.enableUtmParams !== false;
 const enableTrafficSources = data.enableTrafficSources !== false;
 const omitEmptyParams = data.omitEmptyParams !== false;
 
-if (requestPath !== expectedPath) {
-  return;
-}
-
-if (getRequestMethod() !== 'POST') {
-  setResponseStatus(405);
-  setResponseHeader('Content-Type', 'application/json');
-  setResponseBody(JSON.stringify({ error: 'Method Not Allowed' }));
-  returnResponse();
-  return;
-}
-
-claimRequest();
-
 let rawBody = getRequestBody();
 if (!rawBody) {
-  setResponseStatus(400);
+  // Empty POST connectivity check
+  setResponseStatus(200);
   setResponseHeader('Content-Type', 'application/json');
-  setResponseBody(JSON.stringify({ error: 'Empty payload' }));
+  setResponseBody(JSON.stringify({ success: true, message: 'Empty ping accepted' }));
   returnResponse();
   return;
 }
 
-let eventsParsed = JSON.parse(rawBody);
+let eventsParsed = null;
+if (typeof rawBody === 'object') {
+  eventsParsed = rawBody;
+} else {
+  eventsParsed = JSON.parse(rawBody);
+}
+
 if (!eventsParsed) {
   setResponseStatus(400);
   setResponseHeader('Content-Type', 'application/json');
@@ -340,20 +372,28 @@ if (!eventsParsed) {
   return;
 }
 
-// Support both Array (App Webhook) and Object (Single Workflow Webhook)
+// Support both Array (App Webhook) and Object (Single Workflow Webhook / Event object)
 let events = [];
 if (eventsParsed.length !== undefined && typeof eventsParsed.length === 'number') {
   events = eventsParsed;
-} else if (eventsParsed.subscriptionType || eventsParsed.objectId || eventsParsed.portalId) {
+} else if (eventsParsed.subscriptionType || eventsParsed.objectId || eventsParsed.portalId || eventsParsed.hs_object_id || eventsParsed.contactId || eventsParsed.dealId || eventsParsed.vid || eventsParsed.id || eventsParsed.eventId || eventsParsed.appId) {
   events = [eventsParsed];
-} else if (eventsParsed.properties || eventsParsed.fields || eventsParsed.contactId || eventsParsed.dealId) {
-  const wfObjId = eventsParsed.objectId || eventsParsed.contactId || eventsParsed.dealId || eventsParsed.hs_object_id || '';
+} else if (eventsParsed.properties || eventsParsed.fields || eventsParsed.values) {
+  const wfObjId = eventsParsed.objectId || eventsParsed.contactId || eventsParsed.dealId || eventsParsed.hs_object_id || eventsParsed.vid || eventsParsed.id || '';
   const wfPropName = eventsParsed.propertyName || eventsParsed.property_name || (eventsParsed.dealId ? 'dealstage' : 'lifecyclestage');
-  const wfPropVal = eventsParsed.propertyValue || eventsParsed.property_value || (eventsParsed.properties ? (eventsParsed.properties[wfPropName] || '') : '');
+  let wfPropVal = eventsParsed.propertyValue || eventsParsed.property_value || '';
+  if (!wfPropVal && eventsParsed.properties) {
+    const rawVal = eventsParsed.properties[wfPropName];
+    if (typeof rawVal === 'object' && rawVal !== null && rawVal.value !== undefined) {
+      wfPropVal = rawVal.value;
+    } else if (rawVal !== undefined && rawVal !== null) {
+      wfPropVal = '' + rawVal;
+    }
+  }
   const wfOccurredAt = eventsParsed.occurredAt || eventsParsed.occurred_at || getTimestampMillis();
 
   events = [{
-    subscriptionType: eventsParsed.dealId ? 'deal.propertyChange' : 'contact.propertyChange',
+    subscriptionType: (eventsParsed.dealId || (eventsParsed.object && eventsParsed.object.objectType === 'DEAL')) ? 'deal.propertyChange' : 'contact.propertyChange',
     objectId: wfObjId,
     propertyName: wfPropName,
     propertyValue: wfPropVal,
@@ -361,9 +401,10 @@ if (eventsParsed.length !== undefined && typeof eventsParsed.length === 'number'
     portalId: eventsParsed.portalId || eventsParsed.portal_id || ''
   }];
 } else {
-  setResponseStatus(400);
+  // Graceful response for unmapped pings/verifications
+  setResponseStatus(200);
   setResponseHeader('Content-Type', 'application/json');
-  setResponseBody(JSON.stringify({ error: 'Unrecognized webhook format' }));
+  setResponseBody(JSON.stringify({ success: true, message: 'Webhook received' }));
   returnResponse();
   return;
 }
@@ -377,10 +418,12 @@ if (events.length === 0) {
 }
 
 let remainingEvents = events.length;
+let responseReturned = false;
 
 function checkDone() {
   remainingEvents--;
-  if (remainingEvents <= 0) {
+  if (remainingEvents <= 0 && !responseReturned) {
+    responseReturned = true;
     setResponseStatus(200);
     setResponseHeader('Content-Type', 'application/json');
     setResponseBody(JSON.stringify({ success: true, count: events.length }));
@@ -390,23 +433,20 @@ function checkDone() {
 
 for (let i = 0; i < events.length; i++) {
   const evt = events[i];
-  const objectId = evt.objectId;
-  const propertyName = evt.propertyName;
-  const propertyValue = evt.propertyValue;
+  const objectId = evt.objectId || evt.hs_object_id || evt.contactId || evt.dealId || evt.vid || evt.id;
+  const propertyName = evt.propertyName || evt.property_name || '';
+  const propertyValue = (evt.propertyValue !== undefined && evt.propertyValue !== null) ? ('' + evt.propertyValue) : '';
   const occurredAtMs = evt.occurredAt ? (evt.occurredAt - 0) : getTimestampMillis();
-  const eventTimeSec = Math.floor(occurredAtMs / 1000);
+  const eventTimeSec = makeInteger(occurredAtMs / 1000);
 
   if (!objectId) {
     checkDone();
     continue;
   }
 
-  const isDeal = (evt.objectTypeId === '0-3') || (evt.subscriptionType && evt.subscriptionType.indexOf('deal') !== -1);
-  const isContact = (evt.objectTypeId === '0-1') || (evt.subscriptionType && evt.subscriptionType.indexOf('contact') !== -1);
+  const isDeal = (evt.objectTypeId === '0-3') || (evt.subscriptionType && evt.subscriptionType.indexOf('deal') !== -1) || (evt.dealId !== undefined);
 
-  if (isContact) {
-    enrichAndDispatchContact(evt, objectId, propertyName, propertyValue, eventTimeSec, occurredAtMs, checkDone);
-  } else if (isDeal) {
+  if (isDeal) {
     enrichAndDispatchDeal(evt, objectId, propertyName, propertyValue, eventTimeSec, occurredAtMs, checkDone);
   } else {
     enrichAndDispatchContact(evt, objectId, propertyName, propertyValue, eventTimeSec, occurredAtMs, checkDone);
@@ -782,25 +822,7 @@ function enrichAndDispatchContact(evt, contactId, propName, propValue, eventTime
     return;
   }
 
-  const propList = getRequestedPropertyList();
-  if (propName && propList.indexOf(propName) === -1) {
-    propList.push(propName);
-  }
-  const url = 'https://api.hubapi.com/crm/v3/objects/contacts/' + contactId + '?properties=' + propList.join(',');
-
-  sendHttpRequest(url, {
-    method: 'GET',
-    headers: {
-      'Authorization': 'Bearer ' + token,
-      'Content-Type': 'application/json'
-    },
-    timeout: 4000
-  }).then((res) => {
-    let props = {};
-    if (res.statusCode === 200) {
-      props = JSON.parse(res.body).properties || {};
-    }
-
+  function processAndDispatchContact(props) {
     let eventName = null;
     let changeCategory = 'contact_property';
     if (propName === 'lifecyclestage') {
@@ -996,7 +1018,39 @@ function enrichAndDispatchContact(evt, contactId, propName, propValue, eventTime
     }
 
     runContainer(eventData, onComplete);
-  }, onComplete);
+  }
+
+  if (!token) {
+    processAndDispatchContact({});
+    return;
+  }
+
+  const propList = getRequestedPropertyList();
+  if (propName && propList.indexOf(propName) === -1) {
+    propList.push(propName);
+  }
+  const url = 'https://api.hubapi.com/crm/v3/objects/contacts/' + contactId + '?properties=' + propList.join(',');
+
+  sendHttpRequest(url, {
+    method: 'GET',
+    headers: {
+      'Authorization': 'Bearer ' + token,
+      'Content-Type': 'application/json'
+    },
+    timeout: 3000
+  }).then((res) => {
+    let props = {};
+    if (res.statusCode === 200 && res.body) {
+      const parsedBody = JSON.parse(res.body);
+      if (parsedBody && parsedBody.properties) {
+        props = parsedBody.properties;
+      }
+    }
+    processAndDispatchContact(props);
+  }, () => {
+    // Resilient fallback: If API enrichment times out or fails, still dispatch event!
+    processAndDispatchContact({});
+  });
 }
 
 function enrichAndDispatchDeal(evt, dealId, propName, propValue, eventTimeSec, occurredAtMs, onComplete) {
@@ -1009,6 +1063,11 @@ function enrichAndDispatchDeal(evt, dealId, propName, propValue, eventTimeSec, o
     return;
   }
 
+  if (!token) {
+    dispatchDeal(evt, dealId, null, propName, propValue, {}, {}, eventTimeSec, occurredAtMs, onComplete);
+    return;
+  }
+
   const assocUrl = 'https://api.hubapi.com/crm/v3/objects/deals/' + dealId + '/associations/contacts';
 
   sendHttpRequest(assocUrl, {
@@ -1017,12 +1076,12 @@ function enrichAndDispatchDeal(evt, dealId, propName, propValue, eventTimeSec, o
       'Authorization': 'Bearer ' + token,
       'Content-Type': 'application/json'
     },
-    timeout: 4000
+    timeout: 3000
   }).then((res) => {
     let contactId = null;
-    if (res.statusCode === 200) {
+    if (res.statusCode === 200 && res.body) {
       const assocData = JSON.parse(res.body);
-      if (assocData.results && assocData.results.length > 0) {
+      if (assocData && assocData.results && assocData.results.length > 0) {
         contactId = assocData.results[0].id;
       }
     }
@@ -1034,11 +1093,14 @@ function enrichAndDispatchDeal(evt, dealId, propName, propValue, eventTimeSec, o
         'Authorization': 'Bearer ' + token,
         'Content-Type': 'application/json'
       },
-      timeout: 4000
+      timeout: 3000
     }).then((dRes) => {
       let dealProps = {};
-      if (dRes.statusCode === 200) {
-        dealProps = JSON.parse(dRes.body).properties || {};
+      if (dRes.statusCode === 200 && dRes.body) {
+        const parsedDeal = JSON.parse(dRes.body);
+        if (parsedDeal && parsedDeal.properties) {
+          dealProps = parsedDeal.properties;
+        }
       }
 
       if (contactId) {
@@ -1050,11 +1112,14 @@ function enrichAndDispatchDeal(evt, dealId, propName, propValue, eventTimeSec, o
             'Authorization': 'Bearer ' + token,
             'Content-Type': 'application/json'
           },
-          timeout: 4000
+          timeout: 3000
         }).then((cRes) => {
           let cProps = {};
-          if (cRes.statusCode === 200) {
-            cProps = JSON.parse(cRes.body).properties || {};
+          if (cRes.statusCode === 200 && cRes.body) {
+            const parsedC = JSON.parse(cRes.body);
+            if (parsedC && parsedC.properties) {
+              cProps = parsedC.properties;
+            }
           }
           dispatchDeal(evt, dealId, contactId, propName, propValue, dealProps, cProps, eventTimeSec, occurredAtMs, onComplete);
         }, () => {
@@ -1063,8 +1128,12 @@ function enrichAndDispatchDeal(evt, dealId, propName, propValue, eventTimeSec, o
       } else {
         dispatchDeal(evt, dealId, null, propName, propValue, dealProps, {}, eventTimeSec, occurredAtMs, onComplete);
       }
-    }, onComplete);
-  }, onComplete);
+    }, () => {
+      dispatchDeal(evt, dealId, null, propName, propValue, {}, {}, eventTimeSec, occurredAtMs, onComplete);
+    });
+  }, () => {
+    dispatchDeal(evt, dealId, null, propName, propValue, {}, {}, eventTimeSec, occurredAtMs, onComplete);
+  });
 }
 
 function dispatchDeal(evt, dealId, contactId, propName, propValue, dealProps, cProps, eventTimeSec, occurredAtMs, onComplete) {

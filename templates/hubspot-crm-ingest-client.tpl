@@ -270,7 +270,6 @@ const claimRequest = require('claimRequest');
 const JSON = require('JSON');
 const getTimestampMillis = require('getTimestampMillis');
 const makeInteger = require('makeInteger');
-const Math = require('Math');
 
 const rawReqPath = getRequestPath() || '';
 const rawExpPath = data.webhookPath || '/hubspot-webhook';

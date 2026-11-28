@@ -482,6 +482,63 @@ function parseNumber(val) {
   return (num || num === 0) ? num : 0;
 }
 
+function parseIsoDateMs(isoStr) {
+  if (!isoStr || typeof isoStr !== 'string') return 0;
+  const tIdx = isoStr.indexOf('T');
+  if (tIdx === -1) {
+    const pureNum = parseNumber(isoStr);
+    if (pureNum > 1000000000000) return pureNum;
+    if (pureNum > 0 && pureNum < 1000000000000) return pureNum * 1000;
+    return 0;
+  }
+  const dPart = isoStr.substring(0, tIdx);
+  let tPart = isoStr.substring(tIdx + 1);
+  if (tPart.charAt(tPart.length - 1) === 'Z') {
+    tPart = tPart.substring(0, tPart.length - 1);
+  }
+  const dArr = dPart.split('-');
+  if (dArr.length < 3) return 0;
+  const yr = parseNumber(dArr[0]);
+  const mo = parseNumber(dArr[1]);
+  const da = parseNumber(dArr[2]);
+
+  const tArr = tPart.split(':');
+  if (tArr.length < 3) return 0;
+  const hr = parseNumber(tArr[0]);
+  const mi = parseNumber(tArr[1]);
+  const sArr = tArr[2].split('.');
+  const se = parseNumber(sArr[0]);
+  let ms = 0;
+  if (sArr.length > 1) {
+    let msStr = sArr[1];
+    if (msStr.length > 3) msStr = msStr.substring(0, 3);
+    while (msStr.length < 3) msStr += '0';
+    ms = parseNumber(msStr);
+  }
+
+  function isLeapYear(y) {
+    if (y % 400 === 0) return true;
+    if (y % 100 === 0) return false;
+    return (y % 4 === 0);
+  }
+
+  let days = 0;
+  for (let y = 1970; y < yr; y++) {
+    days += isLeapYear(y) ? 366 : 365;
+  }
+  const mDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (isLeapYear(yr)) {
+    mDays[1] = 29;
+  }
+  for (let m = 1; m < mo; m++) {
+    days += mDays[m - 1];
+  }
+  days += (da - 1);
+
+  const totalSec = (days * 86400) + (hr * 3600) + (mi * 60) + se;
+  return (totalSec * 1000) + ms;
+}
+
 function addCleanProp(target, key, val) {
   if (omitEmptyProperties) {
     if (val !== '' && val !== null && val !== undefined) {
@@ -510,39 +567,45 @@ function getRequestedPropertyList() {
   ];
 
   if (enableGoogleAds) {
-    list.push('hs_google_click_id', 'google_click_id', 'gclid', 'first_touch_gclid', 'last_touch_gclid', 'gbraid', 'wbraid', 'dclid');
+    list.push('hs_google_click_id', 'google_click_id', 'gclid', 'first_touch_gclid', 'last_touch_gclid',
+              'gbraid', 'hs_gbraid', 'wbraid', 'hs_wbraid', 'dclid', 'hs_dclid',
+              'original_ga4_client_id', 'ga_client_id', 'client_id',
+              'original_ga4_session_id', 'ga_session_id', 'session_id');
   }
   if (enableMetaAds) {
-    list.push('hs_facebook_click_id', 'first_touch_fbclid', 'fbclid', 'fbc', 'fbp',
+    list.push('hs_facebook_click_id', 'facebook_click_id', 'first_touch_fbclid', 'last_touch_fbclid', 'fbclid',
+              'fbc', '_fbc', 'hs_fbc', 'facebook_fbc', 'hs_facebook_fbc',
+              'fbp', '_fbp', 'hs_fbp', 'facebook_fbp', 'hs_facebook_fbp',
               'hs_facebook_ad_lead_id', 'hs_lead_id', 'facebook_lead_id', 'lead_id', 'fb_lead_id', 'meta_lead_id');
   }
   if (enableChatGptAds) {
-    list.push('hs_chatgpt_click_id', 'chatgpt_click_id', 'oai_click_id');
+    list.push('hs_chatgpt_click_id', 'chatgpt_click_id', 'oai_click_id', 'openai_click_id');
   }
   if (enableTikTokAds) {
-    list.push('hs_tiktok_click_id', 'tiktok_click_id', 'ttclid', 'ttp', 'hs_ttp');
+    list.push('hs_tiktok_click_id', 'tiktok_click_id', 'ttclid', 'ttp', 'hs_ttp', '_ttp');
   }
   if (enableLinkedInAds) {
-    list.push('hs_linkedin_click_id', 'linkedin_click_id', 'li_fat_id', 'li_giant');
+    list.push('hs_linkedin_click_id', 'linkedin_click_id', 'li_fat_id', 'li_giant', 'hs_li_giant');
   }
   if (enableBingAds) {
-    list.push('hs_bing_click_id', 'bing_click_id', 'msclkid');
+    list.push('hs_bing_click_id', 'bing_click_id', 'msclkid', 'hs_msclkid');
   }
   if (enableRedditAds) {
-    list.push('hs_reddit_click_id', 'reddit_click_id', 'rdt_cid');
+    list.push('hs_reddit_click_id', 'reddit_click_id', 'rdt_cid', 'hs_rdt_cid');
   }
   if (enableTwitterAds) {
-    list.push('hs_twitter_click_id', 'twitter_click_id', 'twclid');
+    list.push('hs_twitter_click_id', 'twitter_click_id', 'twclid', 'hs_twclid');
   }
   if (enablePinterestAds) {
-    list.push('hs_pinterest_click_id', 'pinterest_click_id', 'epik');
+    list.push('hs_pinterest_click_id', 'pinterest_click_id', 'epik', 'hs_epik');
   }
   if (enableSnapchatAds) {
-    list.push('hs_snapchat_click_id', 'snapchat_click_id', 'sc_clid', 'sc_click_id');
+    list.push('hs_snapchat_click_id', 'snapchat_click_id', 'sc_clid', 'sc_click_id', 'hs_sc_click_id');
   }
   if (enableUtmParams) {
     list.push('utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
-              'first_touch_utm_source', 'first_touch_utm_medium', 'first_touch_utm_campaign');
+              'first_touch_utm_source', 'first_touch_utm_medium', 'first_touch_utm_campaign',
+              'last_touch_utm_source', 'last_touch_utm_medium', 'last_touch_utm_campaign');
   }
   if (enableTrafficSources || enableGoogleAds || enableMetaAds || enableChatGptAds || enableTikTokAds || enableLinkedInAds || enableBingAds || enableRedditAds) {
     list.push('hs_analytics_source', 'hs_analytics_source_data_1', 'hs_analytics_source_data_2',
@@ -564,11 +627,11 @@ function buildAttributionObject(props, occurredAt) {
     }
   }
 
-  // 1. Meta / Facebook Ads
+  // 1. Meta / Facebook Ads (Authoritative HubSpot Built-in & Custom Properties)
   if (enableMetaAds) {
-    let rawFbc = props.fbc || '';
-    let rawFbp = props.fbp || '';
-    let fbclidVal = props.hs_facebook_click_id || props.first_touch_fbclid || props.fbclid || '';
+    let rawFbc = props.fbc || props._fbc || props.hs_fbc || props.hs_facebook_fbc || props.facebook_fbc || '';
+    let rawFbp = props.fbp || props._fbp || props.hs_fbp || props.hs_facebook_fbp || props.facebook_fbp || '';
+    let fbclidVal = props.hs_facebook_click_id || props.facebook_click_id || props.first_touch_fbclid || props.last_touch_fbclid || props.fbclid || '';
     let leadIdVal = props.hs_facebook_ad_lead_id || props.hs_lead_id || props.facebook_lead_id || props.lead_id || props.fb_lead_id || props.meta_lead_id || '';
     if (!fbclidVal && props.hs_analytics_last_url) {
       fbclidVal = extractUrlParam(props.hs_analytics_last_url, 'fbclid');
@@ -578,6 +641,7 @@ function buildAttributionObject(props, occurredAt) {
     }
 
     let finalFbc = '';
+    // Priority 1: Direct capture from HubSpot fbc property
     if (rawFbc && rawFbc.indexOf('fb.') === 0) {
       finalFbc = rawFbc;
       if (!fbclidVal) {
@@ -602,15 +666,20 @@ function buildAttributionObject(props, occurredAt) {
       }
     }
 
+    // Priority 2: When fbc cookie is not explicitly stored, construct standard fbc using Contact's original creation date
     if (!finalFbc && fbclidVal) {
-      let creationTimeMs = occurredAt;
+      let creationTimeMs = 0;
       if (props.createdate) {
-        const cdNum = parseNumber(props.createdate);
-        if (cdNum > 1000000000000) {
-          creationTimeMs = cdNum;
-        } else if (cdNum > 0 && cdNum < 1000000000000) {
-          creationTimeMs = cdNum * 1000;
-        }
+        creationTimeMs = parseIsoDateMs(props.createdate);
+      }
+      if (!creationTimeMs && props.first_conversion_date) {
+        creationTimeMs = parseIsoDateMs(props.first_conversion_date);
+      }
+      if (!creationTimeMs && props.hs_v2_date_entered_lead) {
+        creationTimeMs = parseIsoDateMs(props.hs_v2_date_entered_lead);
+      }
+      if (!creationTimeMs) {
+        creationTimeMs = occurredAt;
       }
       finalFbc = 'fb.1.' + creationTimeMs + '.' + fbclidVal;
     }
@@ -621,14 +690,15 @@ function buildAttributionObject(props, occurredAt) {
       if (sFbp.indexOf('fb.') === 0) {
         finalFbp = sFbp;
       } else {
-        let creationTimeMs = occurredAt;
+        let creationTimeMs = 0;
         if (props.createdate) {
-          const cdNum = parseNumber(props.createdate);
-          if (cdNum > 1000000000000) {
-            creationTimeMs = cdNum;
-          } else if (cdNum > 0 && cdNum < 1000000000000) {
-            creationTimeMs = cdNum * 1000;
-          }
+          creationTimeMs = parseIsoDateMs(props.createdate);
+        }
+        if (!creationTimeMs && props.first_conversion_date) {
+          creationTimeMs = parseIsoDateMs(props.first_conversion_date);
+        }
+        if (!creationTimeMs) {
+          creationTimeMs = occurredAt;
         }
         finalFbp = 'fb.1.' + creationTimeMs + '.' + sFbp;
       }
@@ -642,17 +712,20 @@ function buildAttributionObject(props, occurredAt) {
     }
   }
 
-  // 2. Google Ads & Analytics
+  // 2. Google Ads & Analytics (Authoritative HubSpot Built-in & Custom Properties)
   if (enableGoogleAds) {
-    let gclidVal = props.hs_google_click_id || props.gclid || props.google_click_id || props.last_touch_gclid || props.first_touch_gclid || '';
+    let gclidVal = props.hs_google_click_id || props.google_click_id || props.gclid || props.first_touch_gclid || props.last_touch_gclid || '';
     if (!gclidVal && props.hs_analytics_last_url) {
       gclidVal = extractUrlParam(props.hs_analytics_last_url, 'gclid');
     }
-    let gbraidVal = props.gbraid || extractUrlParam(props.hs_analytics_last_url, 'gbraid') || '';
-    let wbraidVal = props.wbraid || extractUrlParam(props.hs_analytics_last_url, 'wbraid') || '';
-    let dclidVal = props.dclid || extractUrlParam(props.hs_analytics_last_url, 'dclid') || '';
-    let gaClientId = props.original_ga4_client_id || extractUrlParam(props.hs_analytics_last_url, 'client_id') || '';
-    let gaSessionId = props.original_ga4_session_id || extractUrlParam(props.hs_analytics_last_url, 'session_id') || '';
+    if (!gclidVal && props.hs_analytics_first_url) {
+      gclidVal = extractUrlParam(props.hs_analytics_first_url, 'gclid');
+    }
+    let gbraidVal = props.gbraid || props.hs_gbraid || extractUrlParam(props.hs_analytics_last_url, 'gbraid') || extractUrlParam(props.hs_analytics_first_url, 'gbraid') || '';
+    let wbraidVal = props.wbraid || props.hs_wbraid || extractUrlParam(props.hs_analytics_last_url, 'wbraid') || extractUrlParam(props.hs_analytics_first_url, 'wbraid') || '';
+    let dclidVal = props.dclid || props.hs_dclid || extractUrlParam(props.hs_analytics_last_url, 'dclid') || extractUrlParam(props.hs_analytics_first_url, 'dclid') || '';
+    let gaClientId = props.original_ga4_client_id || props.ga_client_id || props.client_id || extractUrlParam(props.hs_analytics_last_url, 'client_id') || '';
+    let gaSessionId = props.original_ga4_session_id || props.ga_session_id || props.session_id || extractUrlParam(props.hs_analytics_last_url, 'session_id') || '';
 
     addParam('gclid', gclidVal);
     addParam('gbraid', gbraidVal);
@@ -668,7 +741,10 @@ function buildAttributionObject(props, occurredAt) {
     if (!tiktokClickId && props.hs_analytics_last_url) {
       tiktokClickId = extractUrlParam(props.hs_analytics_last_url, 'ttclid');
     }
-    let ttpVal = props.ttp || props.hs_ttp || '';
+    if (!tiktokClickId && props.hs_analytics_first_url) {
+      tiktokClickId = extractUrlParam(props.hs_analytics_first_url, 'ttclid');
+    }
+    let ttpVal = props.ttp || props._ttp || props.hs_ttp || '';
     addParam('ttclid', tiktokClickId);
     addParam('ttp', ttpVal);
   }
@@ -679,61 +755,82 @@ function buildAttributionObject(props, occurredAt) {
     if (!linkedinClickId && props.hs_analytics_last_url) {
       linkedinClickId = extractUrlParam(props.hs_analytics_last_url, 'li_fat_id');
     }
-    let liGiant = props.li_giant || extractUrlParam(props.hs_analytics_last_url, 'li_giant') || '';
+    if (!linkedinClickId && props.hs_analytics_first_url) {
+      linkedinClickId = extractUrlParam(props.hs_analytics_first_url, 'li_fat_id');
+    }
+    let liGiant = props.li_giant || props.hs_li_giant || extractUrlParam(props.hs_analytics_last_url, 'li_giant') || '';
     addParam('li_fat_id', linkedinClickId);
     addParam('li_giant', liGiant);
   }
 
   // 5. Microsoft / Bing Ads
   if (enableBingAds) {
-    let bingClickId = props.hs_bing_click_id || props.bing_click_id || props.msclkid || '';
+    let bingClickId = props.hs_bing_click_id || props.bing_click_id || props.msclkid || props.hs_msclkid || '';
     if (!bingClickId && props.hs_analytics_last_url) {
       bingClickId = extractUrlParam(props.hs_analytics_last_url, 'msclkid');
+    }
+    if (!bingClickId && props.hs_analytics_first_url) {
+      bingClickId = extractUrlParam(props.hs_analytics_first_url, 'msclkid');
     }
     addParam('msclkid', bingClickId);
   }
 
   // 6. Pinterest Ads
   if (enablePinterestAds) {
-    let pinterestClickId = props.hs_pinterest_click_id || props.pinterest_click_id || props.epik || '';
+    let pinterestClickId = props.hs_pinterest_click_id || props.pinterest_click_id || props.epik || props.hs_epik || '';
     if (!pinterestClickId && props.hs_analytics_last_url) {
       pinterestClickId = extractUrlParam(props.hs_analytics_last_url, 'epik');
+    }
+    if (!pinterestClickId && props.hs_analytics_first_url) {
+      pinterestClickId = extractUrlParam(props.hs_analytics_first_url, 'epik');
     }
     addParam('epik', pinterestClickId);
   }
 
   // 7. Snapchat Ads
   if (enableSnapchatAds) {
-    let snapchatClickId = props.hs_snapchat_click_id || props.snapchat_click_id || props.sc_clid || props.sc_click_id || '';
+    let snapchatClickId = props.hs_snapchat_click_id || props.snapchat_click_id || props.sc_clid || props.sc_click_id || props.hs_sc_click_id || '';
     if (!snapchatClickId && props.hs_analytics_last_url) {
       snapchatClickId = extractUrlParam(props.hs_analytics_last_url, 'sc_clid') || extractUrlParam(props.hs_analytics_last_url, 'sc_click_id');
+    }
+    if (!snapchatClickId && props.hs_analytics_first_url) {
+      snapchatClickId = extractUrlParam(props.hs_analytics_first_url, 'sc_clid') || extractUrlParam(props.hs_analytics_first_url, 'sc_click_id');
     }
     addParam('sc_click_id', snapchatClickId);
   }
 
   // 8. Twitter / X Ads
   if (enableTwitterAds) {
-    let twitterClickId = props.hs_twitter_click_id || props.twitter_click_id || props.twclid || '';
+    let twitterClickId = props.hs_twitter_click_id || props.twitter_click_id || props.twclid || props.hs_twclid || '';
     if (!twitterClickId && props.hs_analytics_last_url) {
       twitterClickId = extractUrlParam(props.hs_analytics_last_url, 'twclid');
+    }
+    if (!twitterClickId && props.hs_analytics_first_url) {
+      twitterClickId = extractUrlParam(props.hs_analytics_first_url, 'twclid');
     }
     addParam('twclid', twitterClickId);
   }
 
   // 9. Reddit Ads
   if (enableRedditAds) {
-    let redditClickId = props.hs_reddit_click_id || props.reddit_click_id || props.rdt_cid || '';
+    let redditClickId = props.hs_reddit_click_id || props.reddit_click_id || props.rdt_cid || props.hs_rdt_cid || '';
     if (!redditClickId && props.hs_analytics_last_url) {
       redditClickId = extractUrlParam(props.hs_analytics_last_url, 'rdt_cid');
+    }
+    if (!redditClickId && props.hs_analytics_first_url) {
+      redditClickId = extractUrlParam(props.hs_analytics_first_url, 'rdt_cid');
     }
     addParam('rdt_cid', redditClickId);
   }
 
   // 10. ChatGPT Ads
   if (enableChatGptAds) {
-    let chatgptClickId = props.hs_chatgpt_click_id || props.chatgpt_click_id || props.oai_click_id || '';
+    let chatgptClickId = props.hs_chatgpt_click_id || props.chatgpt_click_id || props.oai_click_id || props.openai_click_id || '';
     if (!chatgptClickId && props.hs_analytics_last_url) {
       chatgptClickId = extractUrlParam(props.hs_analytics_last_url, 'chatgpt_click_id') || extractUrlParam(props.hs_analytics_last_url, 'oai_click_id');
+    }
+    if (!chatgptClickId && props.hs_analytics_first_url) {
+      chatgptClickId = extractUrlParam(props.hs_analytics_first_url, 'chatgpt_click_id') || extractUrlParam(props.hs_analytics_first_url, 'oai_click_id');
     }
     addParam('chatgpt_click_id', chatgptClickId);
   }

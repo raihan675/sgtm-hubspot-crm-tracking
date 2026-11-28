@@ -269,6 +269,7 @@ const sendHttpRequest = require('sendHttpRequest');
 const claimRequest = require('claimRequest');
 const JSON = require('JSON');
 const getTimestampMillis = require('getTimestampMillis');
+const Math = require('Math');
 
 const expectedPath = data.webhookPath || '/hubspot-webhook';
 const token = data.hubspotToken;

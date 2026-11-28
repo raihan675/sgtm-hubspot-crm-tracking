@@ -291,6 +291,7 @@ const sendHttpRequest = require('sendHttpRequest');
 const claimRequest = require('claimRequest');
 const JSON = require('JSON');
 const getTimestampMillis = require('getTimestampMillis');
+const Math = require('Math');
 
 const expectedPath = data.webhookPath || '/hubspot-webhook';
 const token = data.hubspotToken;
@@ -1331,4 +1332,4 @@ for (let i = 0; i < sectionOrder.length; i++) {
 }
 
 fs.writeFileSync(templatePath, finalOutput.trim() + '\n', 'utf8');
-console.log('SUCCESS: Generated updated hubspot-crm-ingest-client.tpl with new payload structure & settings!');
+console.log('SUCCESS: Generated updated hubspot-crm-ingest-client.tpl with Math imported!');

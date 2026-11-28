@@ -102,7 +102,7 @@ ___TEMPLATE_PARAMETERS___
         "name": "includeEventObject",
         "checkboxText": "Include Event Metadata Object (event)",
         "defaultValue": true,
-        "help": "Includes the structured 'event' object containing event_id, event_name, event_type, event_time, object_type, and object_id."
+        "help": "Includes the structured 'event' object containing event_id, event_name, event_type, timestamps, object_type, and object_id."
       },
       {
         "type": "CHECKBOX",
@@ -130,7 +130,7 @@ ___TEMPLATE_PARAMETERS___
         "name": "includeCrmData",
         "checkboxText": "Include CRM Details (crm_data)",
         "defaultValue": true,
-        "help": "Includes the structured 'crm_data' object containing portal_id, contact_id, deal_id, lifecycle_stage, lead_status, pipeline, etc."
+        "help": "Includes the unified 'crm_data' object containing portal_id, contact_id, deal_id, lifecycle_stage, lead_status, pipeline, and full enrichment details."
       },
       {
         "type": "CHECKBOX",
@@ -512,7 +512,7 @@ function getRequestedPropertyList() {
   return list;
 }
 
-function buildAttributionObject(props, occurredAt, eventData) {
+function buildAttributionObject(props, occurredAt) {
   const attr = {};
 
   function addParam(key, val) {
@@ -599,15 +599,8 @@ function buildAttributionObject(props, occurredAt, eventData) {
     addParam('fbc', finalFbc);
     addParam('fbp', finalFbp);
     if (leadIdVal) {
-      const sLeadId = '' + leadIdVal;
-      addParam('lead_id', sLeadId);
-      eventData.lead_id = sLeadId;
-      if (!eventData.custom_data) eventData.custom_data = {};
-      eventData.custom_data.lead_id = sLeadId;
+      addParam('lead_id', '' + leadIdVal);
     }
-    if (fbclidVal) eventData.fbclid = fbclidVal;
-    if (finalFbc) eventData.fbc = finalFbc;
-    if (finalFbp) eventData.fbp = finalFbp;
   }
 
   // 2. Google Ads & Analytics
@@ -628,10 +621,6 @@ function buildAttributionObject(props, occurredAt, eventData) {
     addParam('dclid', dclidVal);
     addParam('client_id', gaClientId);
     addParam('session_id', gaSessionId);
-
-    if (gclidVal) eventData.gclid = gclidVal;
-    if (gbraidVal) eventData.gbraid = gbraidVal;
-    if (wbraidVal) eventData.wbraid = wbraidVal;
   }
 
   // 3. TikTok Ads
@@ -643,7 +632,6 @@ function buildAttributionObject(props, occurredAt, eventData) {
     let ttpVal = props.ttp || props.hs_ttp || '';
     addParam('ttclid', tiktokClickId);
     addParam('ttp', ttpVal);
-    if (tiktokClickId) eventData.tiktok_click_id = tiktokClickId;
   }
 
   // 4. LinkedIn Ads
@@ -655,7 +643,6 @@ function buildAttributionObject(props, occurredAt, eventData) {
     let liGiant = props.li_giant || extractUrlParam(props.hs_analytics_last_url, 'li_giant') || '';
     addParam('li_fat_id', linkedinClickId);
     addParam('li_giant', liGiant);
-    if (linkedinClickId) eventData.linkedin_click_id = linkedinClickId;
   }
 
   // 5. Microsoft / Bing Ads
@@ -665,7 +652,6 @@ function buildAttributionObject(props, occurredAt, eventData) {
       bingClickId = extractUrlParam(props.hs_analytics_last_url, 'msclkid');
     }
     addParam('msclkid', bingClickId);
-    if (bingClickId) eventData.bing_click_id = bingClickId;
   }
 
   // 6. Pinterest Ads
@@ -675,7 +661,6 @@ function buildAttributionObject(props, occurredAt, eventData) {
       pinterestClickId = extractUrlParam(props.hs_analytics_last_url, 'epik');
     }
     addParam('epik', pinterestClickId);
-    if (pinterestClickId) eventData.pinterest_click_id = pinterestClickId;
   }
 
   // 7. Snapchat Ads
@@ -685,7 +670,6 @@ function buildAttributionObject(props, occurredAt, eventData) {
       snapchatClickId = extractUrlParam(props.hs_analytics_last_url, 'sc_clid') || extractUrlParam(props.hs_analytics_last_url, 'sc_click_id');
     }
     addParam('sc_click_id', snapchatClickId);
-    if (snapchatClickId) eventData.snapchat_click_id = snapchatClickId;
   }
 
   // 8. Twitter / X Ads
@@ -695,7 +679,6 @@ function buildAttributionObject(props, occurredAt, eventData) {
       twitterClickId = extractUrlParam(props.hs_analytics_last_url, 'twclid');
     }
     addParam('twclid', twitterClickId);
-    if (twitterClickId) eventData.twitter_click_id = twitterClickId;
   }
 
   // 9. Reddit Ads
@@ -705,7 +688,6 @@ function buildAttributionObject(props, occurredAt, eventData) {
       redditClickId = extractUrlParam(props.hs_analytics_last_url, 'rdt_cid');
     }
     addParam('rdt_cid', redditClickId);
-    if (redditClickId) eventData.reddit_click_id = redditClickId;
   }
 
   // 10. ChatGPT Ads
@@ -715,7 +697,6 @@ function buildAttributionObject(props, occurredAt, eventData) {
       chatgptClickId = extractUrlParam(props.hs_analytics_last_url, 'chatgpt_click_id') || extractUrlParam(props.hs_analytics_last_url, 'oai_click_id');
     }
     addParam('chatgpt_click_id', chatgptClickId);
-    if (chatgptClickId) eventData.chatgpt_click_id = chatgptClickId;
   }
 
   // 11. UTM Campaign Parameters
@@ -821,7 +802,9 @@ function enrichAndDispatchContact(evt, contactId, propName, propValue, eventTime
     }
 
     let eventName = null;
+    let changeCategory = 'contact_property';
     if (propName === 'lifecyclestage') {
+      changeCategory = 'lifecycle_stage';
       const stage = (propValue || '').toLowerCase();
       if (stage === 'subscriber') eventName = 'lifecycle_subscriber';
       else if (stage === 'lead') eventName = 'lifecycle_lead';
@@ -832,6 +815,7 @@ function enrichAndDispatchContact(evt, contactId, propName, propValue, eventTime
       else if (stage === 'evangelist') eventName = 'lifecycle_evangelist';
       else if (stage !== '') eventName = 'lifecycle_' + stage;
     } else if (propName === 'hs_lead_status') {
+      changeCategory = 'lead_status';
       const status = (propValue || '').toLowerCase();
       if (status === 'new') eventName = 'lead_status_new';
       else if (status === 'open') eventName = 'lead_status_open';
@@ -843,8 +827,10 @@ function enrichAndDispatchContact(evt, contactId, propName, propValue, eventTime
       else if (status === 'bad_timing') eventName = 'lead_status_bad_timing';
       else if (status !== '') eventName = 'lead_status_' + status;
     } else if (propName === 'engagements_last_meeting_booked') {
+      changeCategory = 'meeting';
       eventName = 'contact_meeting_booked';
     } else if (propName === 'num_associated_deals') {
+      changeCategory = 'deal_association';
       eventName = 'contact_deal_associated';
     } else {
       const sanitizedProp = (propName || '').toLowerCase();
@@ -867,35 +853,6 @@ function enrichAndDispatchContact(evt, contactId, propName, propValue, eventTime
     if (props.recent_deal_amount) monetaryValue = parseNumber(props.recent_deal_amount);
     else if (props.total_revenue) monetaryValue = parseNumber(props.total_revenue);
     else if (props.hs_analytics_revenue) monetaryValue = parseNumber(props.hs_analytics_revenue);
-
-    const crmDetailsObj = {
-      contact_id: contactId,
-      object_type: 'contact',
-      change_category: (propName === 'lifecyclestage') ? 'lifecycle_stage' : ((propName === 'hs_lead_status') ? 'lead_status' : 'contact_property'),
-      lead_status: props.hs_lead_status || '',
-      lifecycle_stage: props.lifecyclestage || '',
-      property_updated: propName,
-      updated_value: propValue,
-      num_associated_deals: props.num_associated_deals ? props.num_associated_deals : 0,
-      num_form_submissions: props.num_conversion_events ? props.num_conversion_events : 0,
-      num_unique_forms_submitted: props.num_unique_conversion_events ? props.num_unique_conversion_events : 0,
-      first_conversion_date: props.first_conversion_date || '',
-      first_conversion_form: props.first_conversion_event_name || '',
-      recent_conversion_date: props.recent_conversion_date || '',
-      recent_conversion_form: props.recent_conversion_event_name || '',
-      last_meeting_booked: props.engagements_last_meeting_booked || '',
-      recent_deal_amount: props.recent_deal_amount ? parseNumber(props.recent_deal_amount) : 0,
-      total_revenue: props.total_revenue ? parseNumber(props.total_revenue) : 0,
-      owner_id: props.hubspot_owner_id || '',
-      days_to_close: props.days_to_close || '',
-      closedate: props.closedate || '',
-      milestones: {
-        date_entered_lead: props.hs_v2_date_entered_lead || '',
-        date_entered_sql: props.hs_v2_date_entered_salesqualifiedlead || '',
-        date_entered_opportunity: props.hs_v2_date_entered_opportunity || '',
-        date_entered_customer: props.hs_v2_date_entered_customer || ''
-      }
-    };
 
     let cleanMilestone = '';
     if (propName === 'lifecyclestage') {
@@ -926,7 +883,8 @@ function enrichAndDispatchContact(evt, contactId, propName, propValue, eventTime
     const contactEventId = 'HS_' + contactId + '_' + sanitizedMilestone;
 
     const eventData = {
-      schema_version: '1.0'
+      schema_version: '1.0',
+      event_name: eventName
     };
 
     if (includeEventObject) {
@@ -934,7 +892,10 @@ function enrichAndDispatchContact(evt, contactId, propName, propValue, eventTime
         event_id: contactEventId,
         event_name: eventName,
         event_type: 'crm_conversion',
+        event_source_category: changeCategory,
         event_time: eventTimeSec,
+        event_time_seconds: eventTimeSec,
+        event_time_ms: occurredAtMs,
         event_source: 'hubspot',
         action_source: 'system_generated',
         object_type: 'contact',
@@ -958,27 +919,45 @@ function enrichAndDispatchContact(evt, contactId, propName, propValue, eventTime
     }
 
     if (includeAttributionData) {
-      const attr = buildAttributionObject(props, occurredAtMs, eventData);
-      eventData.attribution_data = attr;
-      eventData.attribution = attr;
+      eventData.attribution_data = buildAttributionObject(props, occurredAtMs);
     }
 
     if (includeCrmData) {
       const crmData = {};
       addCleanProp(crmData, 'portal_id', props.portalId || (evt && evt.portalId ? ('' + evt.portalId) : ''));
       addCleanProp(crmData, 'contact_id', contactId ? ('' + contactId) : '');
-      addCleanProp(crmData, 'company_id', props.associatedcompanyid ? ('' + props.associatedcompanyid) : '');
-      addCleanProp(crmData, 'deal_id', props.recent_deal_id ? ('' + props.recent_deal_id) : '');
+      addCleanProp(crmData, 'object_type', 'contact');
+      addCleanProp(crmData, 'change_category', changeCategory);
       addCleanProp(crmData, 'lifecycle_stage', props.lifecyclestage || '');
       addCleanProp(crmData, 'lead_status', props.hs_lead_status || '');
-      addCleanProp(crmData, 'deal_stage', '');
-      addCleanProp(crmData, 'pipeline', '');
+      addCleanProp(crmData, 'property_updated', propName);
+      addCleanProp(crmData, 'updated_value', propValue);
+      addCleanProp(crmData, 'deal_id', props.recent_deal_id ? ('' + props.recent_deal_id) : '');
+      addCleanProp(crmData, 'company_id', props.associatedcompanyid ? ('' + props.associatedcompanyid) : '');
       addCleanProp(crmData, 'owner_id', props.hubspot_owner_id || '');
       addCleanProp(crmData, 'num_associated_deals', props.num_associated_deals ? parseNumber(props.num_associated_deals) : 0);
+      addCleanProp(crmData, 'num_form_submissions', props.num_conversion_events ? parseNumber(props.num_conversion_events) : 0);
+      addCleanProp(crmData, 'num_unique_forms_submitted', props.num_unique_conversion_events ? parseNumber(props.num_unique_conversion_events) : 0);
+      addCleanProp(crmData, 'first_conversion_date', props.first_conversion_date || '');
+      addCleanProp(crmData, 'first_conversion_form', props.first_conversion_event_name || '');
+      addCleanProp(crmData, 'recent_conversion_date', props.recent_conversion_date || '');
+      addCleanProp(crmData, 'recent_conversion_form', props.recent_conversion_event_name || '');
       addCleanProp(crmData, 'last_meeting_booked', props.engagements_last_meeting_booked || '');
+      addCleanProp(crmData, 'recent_deal_amount', props.recent_deal_amount ? parseNumber(props.recent_deal_amount) : 0);
+      addCleanProp(crmData, 'total_revenue', props.total_revenue ? parseNumber(props.total_revenue) : 0);
+      addCleanProp(crmData, 'days_to_close', props.days_to_close || '');
       addCleanProp(crmData, 'closedate', props.closedate || '');
+
+      const milestones = {};
+      addCleanProp(milestones, 'date_entered_lead', props.hs_v2_date_entered_lead || '');
+      addCleanProp(milestones, 'date_entered_sql', props.hs_v2_date_entered_salesqualifiedlead || '');
+      addCleanProp(milestones, 'date_entered_opportunity', props.hs_v2_date_entered_opportunity || '');
+      addCleanProp(milestones, 'date_entered_customer', props.hs_v2_date_entered_customer || '');
+      if (!omitEmptyProperties || (props.hs_v2_date_entered_lead || props.hs_v2_date_entered_salesqualifiedlead || props.hs_v2_date_entered_opportunity || props.hs_v2_date_entered_customer)) {
+        crmData.milestones = milestones;
+      }
+
       eventData.crm_data = crmData;
-      eventData.crm_details = crmDetailsObj;
     }
 
     if (includeChangeData) {
@@ -1015,33 +994,6 @@ function enrichAndDispatchContact(evt, contactId, propName, propValue, eventTime
         partner_agent: 'antigravity'
       };
     }
-
-    // Top-level bridge keys for standard Server GTM tags
-    eventData.event_name = eventName;
-    eventData.action_source = 'system_generated';
-    eventData.event_source_category = (propName === 'lifecyclestage') ? 'lifecycle_stage' : ((propName === 'hs_lead_status') ? 'lead_status' : 'contact_property');
-    eventData.client_id = props.original_ga4_client_id || ('crm.contact.' + contactId);
-    eventData.event_time = eventTimeSec;
-    eventData.event_time_seconds = eventTimeSec;
-    eventData.event_time_ms = occurredAtMs;
-    eventData.occurred_at = occurredAtMs;
-    eventData.occurred_at_seconds = eventTimeSec;
-    eventData.event_id = contactEventId;
-    eventData.transaction_id = contactEventId;
-    eventData.external_id = contactId ? ('' + contactId) : '';
-    eventData.value = monetaryValue;
-    eventData.currency = fallbackCurrency;
-
-    eventData.custom_data = {
-      value: monetaryValue,
-      currency: fallbackCurrency,
-      order_id: contactEventId
-    };
-
-    eventData.crm_lead_status = props.hs_lead_status || '';
-    eventData.crm_lifecycle_stage = props.lifecyclestage || '';
-    eventData.custom_property_name = propName || '';
-    eventData.custom_property_value = propValue || '';
 
     runContainer(eventData, onComplete);
   }, onComplete);
@@ -1169,7 +1121,8 @@ function dispatchDeal(evt, dealId, contactId, propName, propValue, dealProps, cP
   }
 
   const eventData = {
-    schema_version: '1.0'
+    schema_version: '1.0',
+    event_name: eventName
   };
 
   if (includeEventObject) {
@@ -1177,7 +1130,10 @@ function dispatchDeal(evt, dealId, contactId, propName, propValue, dealProps, cP
       event_id: dealEventId,
       event_name: eventName,
       event_type: 'crm_conversion',
+      event_source_category: 'deal_pipeline',
       event_time: eventTimeSec,
+      event_time_seconds: eventTimeSec,
+      event_time_ms: occurredAtMs,
       event_source: 'hubspot',
       action_source: 'system_generated',
       object_type: 'deal',
@@ -1201,38 +1157,29 @@ function dispatchDeal(evt, dealId, contactId, propName, propValue, dealProps, cP
   }
 
   if (includeAttributionData) {
-    const attr = buildAttributionObject(cProps, occurredAtMs, eventData);
-    eventData.attribution_data = attr;
-    eventData.attribution = attr;
+    eventData.attribution_data = buildAttributionObject(cProps, occurredAtMs);
   }
 
   if (includeCrmData) {
     const crmData = {};
     addCleanProp(crmData, 'portal_id', (dealProps.portalId ? ('' + dealProps.portalId) : ''));
+    addCleanProp(crmData, 'deal_id', dealId ? ('' + dealId) : '');
     addCleanProp(crmData, 'contact_id', contactId ? ('' + contactId) : '');
     addCleanProp(crmData, 'company_id', cProps.associatedcompanyid ? ('' + cProps.associatedcompanyid) : '');
-    addCleanProp(crmData, 'deal_id', dealId ? ('' + dealId) : '');
-    addCleanProp(crmData, 'lifecycle_stage', cProps.lifecyclestage || '');
-    addCleanProp(crmData, 'lead_status', cProps.hs_lead_status || '');
-    addCleanProp(crmData, 'deal_stage', dealProps.dealstage || '');
+    addCleanProp(crmData, 'object_type', 'deal');
+    addCleanProp(crmData, 'change_category', (propName === 'dealstage') ? 'deal_stage' : 'deal_property');
+    addCleanProp(crmData, 'deal_name', dealProps.dealname || '');
     addCleanProp(crmData, 'pipeline', dealProps.pipeline || '');
+    addCleanProp(crmData, 'deal_stage', dealProps.dealstage || '');
+    addCleanProp(crmData, 'property_updated', propName);
+    addCleanProp(crmData, 'updated_value', propValue);
+    addCleanProp(crmData, 'amount', dealAmount);
+    addCleanProp(crmData, 'currency', dealCurrency);
     addCleanProp(crmData, 'owner_id', dealProps.hubspot_owner_id || '');
     addCleanProp(crmData, 'num_associated_deals', 1);
     addCleanProp(crmData, 'closedate', dealProps.closedate || '');
+    addCleanProp(crmData, 'associated_contact_id', contactId || '');
     eventData.crm_data = crmData;
-
-    eventData.crm_details = {
-      deal_id: dealId,
-      deal_name: dealProps.dealname || '',
-      pipeline: dealProps.pipeline || '',
-      deal_stage: dealProps.dealstage || '',
-      property_updated: propName,
-      updated_value: propValue,
-      amount: dealAmount,
-      currency: dealCurrency,
-      closedate: dealProps.closedate || '',
-      associated_contact_id: contactId || ''
-    };
   }
 
   if (includeChangeData) {
@@ -1269,31 +1216,6 @@ function dispatchDeal(evt, dealId, contactId, propName, propValue, dealProps, cP
       partner_agent: 'antigravity'
     };
   }
-
-  // Top-level bridge keys for standard Server GTM tags
-  eventData.event_name = eventName;
-  eventData.action_source = 'system_generated';
-  eventData.event_source_category = 'deal_pipeline';
-  eventData.client_id = cProps.original_ga4_client_id || ('crm.deal.' + dealId);
-  eventData.event_time = eventTimeSec;
-  eventData.event_time_seconds = eventTimeSec;
-  eventData.event_time_ms = occurredAtMs;
-  eventData.occurred_at = occurredAtMs;
-  eventData.occurred_at_seconds = eventTimeSec;
-  eventData.event_id = dealEventId;
-  eventData.transaction_id = dealEventId;
-  eventData.order_id = dealEventId;
-  eventData.external_id = contactId ? ('' + contactId) : '';
-  eventData.value = dealAmount;
-  eventData.currency = dealCurrency;
-
-  eventData.custom_data = {
-    value: dealAmount,
-    currency: dealCurrency,
-    order_id: dealEventId
-  };
-  eventData.custom_property_name = propName || '';
-  eventData.custom_property_value = propValue || '';
 
   runContainer(eventData, onComplete);
 }

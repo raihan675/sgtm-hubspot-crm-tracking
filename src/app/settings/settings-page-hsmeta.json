@@ -1,0 +1,7 @@
+{
+  "uid": "sgtm_crm_tracking_settings",
+  "type": "settings",
+  "config": {
+    "entrypoint": "/app/settings/SettingsPage.tsx"
+  }
+}

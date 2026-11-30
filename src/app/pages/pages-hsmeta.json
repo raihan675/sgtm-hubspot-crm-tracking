@@ -1,7 +1,0 @@
-{
-  "uid": "sgtm_crm_tracking_page",
-  "type": "page",
-  "config": {
-    "entrypoint": "/app/pages/Pages.tsx"
-  }
-}

@@ -2,11 +2,11 @@ ___INFO___
 
 {
   "type": "CLIENT",
-  "id": "cvt_temp_public_id",
+  "id": "hubspot_oct_client",
   "version": 1,
   "securityGroups": [],
-  "displayName": "HubSpot CRM Client",
-  "description": "Enterprise-grade HubSpot CRM ingestion client for Server-Side GTM. Transforms HubSpot App Webhooks and Workflow Webhooks into high-fidelity event data payloads with multi-platform ad attribution, granular section toggles, and zero DOM scraping.",
+  "displayName": "HubSpot Offline Conversion Client",
+  "description": "Enterprise-grade HubSpot CRM offline conversion tracking (OCT) client for Server-Side GTM. Transforms HubSpot App Webhooks and Workflow Webhooks into high-fidelity event data payloads with multi-platform ad attribution, automated API enrichment, and zero DOM scraping.",
   "containerContexts": [
     "SERVER"
   ],

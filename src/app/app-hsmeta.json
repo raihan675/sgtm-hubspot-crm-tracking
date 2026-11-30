@@ -2,8 +2,8 @@
   "uid": "sgtm_crm_tracking_app",
   "type": "app",
   "config": {
-    "name": "sgtm-crm-tracking-App",
-    "description": "HubSpot CRM event tracking to Server-Side GTM on Stape.io with live CRM attribution insights",
+    "name": "HubSpot Offline Conversion Tracking",
+    "description": "Enterprise-grade HubSpot CRM offline conversion tracking to Server-Side GTM on Stape.io with multi-platform ad attribution",
     "distribution": "private",
     "auth": {
       "type": "static",

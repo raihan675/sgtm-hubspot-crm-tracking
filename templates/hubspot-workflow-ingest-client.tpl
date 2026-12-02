@@ -34,13 +34,6 @@ ___TEMPLATE_PARAMETERS___
       },
       {
         "type": "TEXT",
-        "name": "sharedSecret",
-        "displayName": "Shared Secret / Auth Token (Optional)",
-        "simpleValueType": true,
-        "help": "If provided, incoming requests must include this token via 'x-hubspot-secret' header or '?auth_token=' query parameter. Unauthorized requests will be rejected with HTTP 401."
-      },
-      {
-        "type": "TEXT",
         "name": "defaultCurrency",
         "displayName": "Default Currency Code",
         "defaultValue": "USD",
@@ -92,8 +85,6 @@ const claimRequest = require('claimRequest');
 const getRequestPath = require('getRequestPath');
 const getRequestMethod = require('getRequestMethod');
 const getRequestBody = require('getRequestBody');
-const getRequestHeader = require('getRequestHeader');
-const getRequestQueryString = require('getRequestQueryString');
 const setResponseStatus = require('setResponseStatus');
 const setResponseHeader = require('setResponseHeader');
 const setResponseBody = require('setResponseBody');
@@ -129,41 +120,7 @@ if (getRequestMethod() !== 'POST') {
 // Step 3: Claim incoming request
 claimRequest();
 
-// Helper: Query parameter parser using getRequestQueryString
-function getQueryParam(key) {
-  const qs = getRequestQueryString();
-  if (!qs) return '';
-  const pairs = qs.split('&');
-  for (let i = 0; i < pairs.length; i++) {
-    const pair = pairs[i].split('=');
-    if (pair[0] === key) {
-      return pair[1] ? pair[1] : '';
-    }
-  }
-  return '';
-}
-
-// Step 4: Validate Shared Secret / Authentication Token (if configured)
-if (data.sharedSecret && data.sharedSecret !== '') {
-  const incomingHeaderSecret = getRequestHeader('x-hubspot-secret');
-  const incomingQuerySecret = getQueryParam('auth_token');
-  const authHeader = getRequestHeader('authorization') || '';
-  let bearerToken = '';
-  if (authHeader.indexOf('Bearer ') === 0) {
-    bearerToken = authHeader.substring(7);
-  }
-
-  const validToken = incomingHeaderSecret || incomingQuerySecret || bearerToken;
-  if (!validToken || validToken !== data.sharedSecret) {
-    setResponseStatus(401);
-    setResponseHeader('Content-Type', 'application/json');
-    setResponseBody(JSON.stringify({ error: 'Unauthorized: Invalid or missing authentication token' }));
-    returnResponse();
-    return;
-  }
-}
-
-// Step 5: Parse Request Body
+// Step 4: Parse Request Body
 const rawBody = getRequestBody();
 if (!rawBody) {
   setResponseStatus(400);

@@ -2,10 +2,10 @@ ___INFO___
 
 {
   "type": "CLIENT",
-  "id": "hubspot_workflow_ingest_client",
+  "id": "hubspot_workflow_client",
   "version": 1,
   "securityGroups": [],
-  "displayName": "HubSpot Workflow Ingest Client",
+  "displayName": "HubSpot Workflow Client",
   "description": "Receives, authenticates, and parses HTTP POST webhooks sent from HubSpot Workflow Automation, transforming CRM events into standardized event data for Meta CAPI, Google Ads, GA4, and TikTok.",
   "containerContexts": [
     "SERVER"

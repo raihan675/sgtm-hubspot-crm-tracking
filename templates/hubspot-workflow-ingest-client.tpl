@@ -468,21 +468,21 @@ ___SERVER_PERMISSIONS___
       },
       "param": [
         {
-          "key": "writeResponseHeadersAllowed",
+          "key": "writeHeadersAllowed",
           "value": {
             "type": 8,
             "boolean": true
           }
         },
         {
-          "key": "writeResponseBodyAllowed",
+          "key": "writeBodyAllowed",
           "value": {
             "type": 8,
             "boolean": true
           }
         },
         {
-          "key": "writeResponseStatusAllowed",
+          "key": "writeStatusAllowed",
           "value": {
             "type": 8,
             "boolean": true
